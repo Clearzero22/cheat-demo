@@ -49,6 +49,8 @@ console.exe
 
 ## Lua API (registered by cheat_dll)
 
+See [docs/lua-api.md](docs/lua-api.md) for full reference.
+
 | Function | Description |
 |----------|-------------|
 | `WriteInt(addr, val)` | Write 32-bit int to memory |
@@ -65,9 +67,15 @@ Pre-set Lua globals: `GS_ADDR`, `HP_ADDR`, `AMMO_ADDR`, `SPEED_ADDR`.
 
 | Command | Effect |
 |---------|--------|
-| `god` | HP→999999, Ammo→9999 |
+| `god` | HP→999999, Ammo→9999, Speed→3.0x |
 | `ammo` | Ammo→999 |
 | `speed` | Speed toggle 1.0x ↔ 3.0x |
+| `teleport` | Position to (500,300) |
+| `show_status` | Read all fields (visible on title) |
+
+## Auto-Heal
+
+`on_tick()` runs every 1 second — if HP drops below 50000, it auto-restores to 999999.
 
 ## Notes
 

@@ -76,7 +76,7 @@ int main() {
         "=================================\n"
         "  F1  = God Mode\n"
         "  F2  = Ammo 999\n"
-        "  F3  = Speed 2x (toggle)\n"
+        "  F3  = Speed 3x (toggle)\n"
         "  F4  = Teleport\n"
         "  F5  = Show Status\n"
         "  ESC = Exit\n"
