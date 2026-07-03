@@ -96,6 +96,35 @@ static int lua_GetSharedState(lua_State* L) {
     return 1;
 }
 
+// --- new: VirtualAlloc / VirtualFree ---
+static int lua_Allocate(lua_State* L) {
+    size_t size = (size_t)luaL_checkinteger(L, 1);
+    void* ptr = VirtualAlloc(NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    lua_pushinteger(L, (uintptr_t)ptr);
+    return 1;
+}
+
+static int lua_Free(lua_State* L) {
+    uintptr_t addr = (uintptr_t)luaL_checkinteger(L, 1);
+    VirtualFree((void*)addr, 0, MEM_RELEASE);
+    return 0;
+}
+
+// --- new: read/write strings ---
+static int lua_ReadString(lua_State* L) {
+    uintptr_t addr = (uintptr_t)luaL_checkinteger(L, 1);
+    lua_pushstring(L, (const char*)addr);
+    return 1;
+}
+
+static int lua_WriteString(lua_State* L) {
+    uintptr_t addr = (uintptr_t)luaL_checkinteger(L, 1);
+    const char* str = luaL_checkstring(L, 2);
+    size_t len = strlen(str) + 1;
+    memcpy((void*)addr, str, len);
+    return 0;
+}
+
 // --- debug: ping back a value ---
 static int lua_TestAddr(lua_State* L) {
     lua_getglobal(L, "HP_ADDR");
@@ -121,4 +150,8 @@ void RegisterLuaFunctions(lua_State* L) {
     lua_register(L, "GetModuleBase",  lua_GetModuleBase);
     lua_register(L, "GetSharedState", lua_GetSharedState);
     lua_register(L, "TestAddr",       lua_TestAddr);
+    lua_register(L, "Allocate",       lua_Allocate);
+    lua_register(L, "Free",           lua_Free);
+    lua_register(L, "ReadString",     lua_ReadString);
+    lua_register(L, "WriteString",    lua_WriteString);
 }

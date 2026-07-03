@@ -8,7 +8,8 @@ struct GameState {
     int32_t hp;
     int32_t ammo;
     float   speed;
-    int32_t pad[2];
+    int32_t x;   // position X
+    int32_t y;   // position Y
 };
 
 const char* SHARED_MEM_NAME = "Local\\CheatDemo_GS";
@@ -70,8 +71,9 @@ void CALLBACK UpdateTimer(HWND hWnd, UINT, UINT_PTR, DWORD) {
 
     char buf[256];
     snprintf(buf, sizeof(buf),
-        "HP: %-6d  Ammo: %-4d  Speed: %.1fx  |  State @ 0x%p",
+        "HP: %-6d  Ammo: %-4d  Speed: %.1fx  Pos: (%d,%d)  |  State @ 0x%p",
         g_pState->hp, g_pState->ammo, g_pState->speed,
+        g_pState->x, g_pState->y,
         (void*)g_pState
     );
     SetWindowTextA(hWnd, buf);
@@ -88,6 +90,8 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nShow) {
     g_pState->hp    = 100;
     g_pState->ammo  = 30;
     g_pState->speed = 1.0f;
+    g_pState->x     = 0;
+    g_pState->y     = 0;
 
     HWND hWnd = CreateMainWindow(hInst);
     if (!hWnd) return 1;

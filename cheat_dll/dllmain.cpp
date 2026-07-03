@@ -51,6 +51,10 @@ void PushSharedStateToLua() {
     lua_setglobal(g_L, "AMMO_ADDR");
     lua_pushinteger(g_L, (lua_Integer)(g_sharedStateAddr + 8));
     lua_setglobal(g_L, "SPEED_ADDR");
+    lua_pushinteger(g_L, (lua_Integer)(g_sharedStateAddr + 12));
+    lua_setglobal(g_L, "POS_X_ADDR");
+    lua_pushinteger(g_L, (lua_Integer)(g_sharedStateAddr + 16));
+    lua_setglobal(g_L, "POS_Y_ADDR");
 }
 
 bool LoadLuaScript(const std::string& path) {
@@ -115,6 +119,23 @@ bool CallLua(const char* func, const char* arg) {
     return true;
 }
 
+void TickThread() {
+    while (g_running) {
+        Sleep(1000);
+        std::lock_guard<std::mutex> lock(g_luaMutex);
+        lua_getglobal(g_L, "on_tick");
+        if (lua_isfunction(g_L, -1)) {
+            if (lua_pcall(g_L, 0, 0, 0)) {
+                const char* err = lua_tostring(g_L, -1);
+                OutputDebugStringA(err);
+                lua_pop(g_L, 1);
+            }
+        } else {
+            lua_pop(g_L, 1);
+        }
+    }
+}
+
 void PipeServer() {
     const wchar_t* PIPE_NAME = L"\\\\.\\pipe\\cheat_pipe";
     while (g_running) {
@@ -169,8 +190,9 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         std::string scriptPath = GetScriptPath(hModule);
         LoadLuaScript(scriptPath);
 
-        // Start pipe server (no separate tick thread to avoid race)
+        // Start pipe server + tick thread
         std::thread(PipeServer).detach();
+        std::thread(TickThread).detach();
     }
     else if (reason == DLL_PROCESS_DETACH) {
         g_running = false;
