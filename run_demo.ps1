@@ -28,8 +28,8 @@ public static bool Go(int pid,string dll){
 var h=OpenProcess(0x1F0FFF,false,pid);if(h==IntPtr.Zero)return false;
 var b=System.Text.Encoding.Unicode.GetBytes(dll+"\0");
 var m=VirtualAllocEx(h,IntPtr.Zero,(uint)b.Length,0x3000,4);
-WriteProcessMemory(h,m,b,(uint)b.Length,out _);
-var t=CreateRemoteThread(h,IntPtr.Zero,0,GetProcAddress(GetModuleHandle("kernel32.dll"),"LoadLibraryW"),m,0,out _);
+uint w1=0;WriteProcessMemory(h,m,b,(uint)b.Length,out w1);
+uint tid=0;var t=CreateRemoteThread(h,IntPtr.Zero,0,GetProcAddress(GetModuleHandle("kernel32.dll"),"LoadLibraryW"),m,0,out tid);
 WaitForSingleObject(t,5000);CloseHandle(t);CloseHandle(h);return true;}}
 '@
 $ok = [Inj]::Go($target.Id, "$bin\cheat_dll.dll")
