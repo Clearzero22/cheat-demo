@@ -22,6 +22,9 @@ static std::mutex g_luaMutex;
 // Shared memory address (from test_target's file mapping)
 static uintptr_t g_sharedStateAddr = 0;
 
+// Script path for hot-reload
+static std::string g_scriptPath;
+
 bool InitLuaVM() {
     g_L = luaL_newstate();
     if (!g_L) return false;
@@ -98,25 +101,30 @@ std::string GetScriptPath(HMODULE hModule) {
     return result;
 }
 
-bool CallLua(const char* func, const char* arg) {
-    if (!g_L) return false;
+// CallLua: returns nullptr on success, error string on failure
+// Thread-safe (locks mutex). Error string is in a thread_local static buffer.
+const char* CallLua(const char* func, const char* arg) {
+    if (!g_L) return "Lua VM not initialized";
 
+    thread_local char errBuf[512];
     std::lock_guard<std::mutex> lock(g_luaMutex);
     lua_getglobal(g_L, func);
     if (!lua_isfunction(g_L, -1)) {
         lua_pop(g_L, 1);
-        char buf[256];
-        snprintf(buf, sizeof(buf), "CallLua: function '%s' not found", func);
-        OutputDebugStringA(buf);
-        return false;
+        snprintf(errBuf, sizeof(errBuf), "function '%s' not found", func);
+        return errBuf;
     }
     if (arg) lua_pushstring(g_L, arg);
     if (lua_pcall(g_L, arg ? 1 : 0, 0, 0)) {
         const char* err = lua_tostring(g_L, -1);
-        OutputDebugStringA(err);
+        if (err) {
+            snprintf(errBuf, sizeof(errBuf), "%s", err);
+            lua_pop(g_L, 1);
+            return errBuf;
+        }
         lua_pop(g_L, 1);
     }
-    return true;
+    return nullptr; // success
 }
 
 void TickThread() {
@@ -159,9 +167,23 @@ void PipeServer() {
             while (len > 0 && (cmd[len-1] == '\n' || cmd[len-1] == '\r'))
                 cmd[--len] = '\0';
 
-            CallLua("on_command", cmd);
-
             const char* reply = "OK";
+
+            // Reload command is handled by C++ (not Lua)
+            if (strcmp(cmd, "reload") == 0) {
+                if (!g_scriptPath.empty()) {
+                    if (LoadLuaScript(g_scriptPath))
+                        reply = "reload OK";
+                    else
+                        reply = "reload FAILED";
+                } else {
+                    reply = "reload: no script path";
+                }
+            } else {
+                const char* luaErr = CallLua("on_command", cmd);
+                if (luaErr) reply = luaErr;
+            }
+
             DWORD written;
             WriteFile(hPipe, reply, (DWORD)strlen(reply) + 1, &written, NULL);
         }
@@ -187,8 +209,8 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         PushSharedStateToLua();
 
         // Load script from directory where cheat_dll.dll lives
-        std::string scriptPath = GetScriptPath(hModule);
-        LoadLuaScript(scriptPath);
+        g_scriptPath = GetScriptPath(hModule);
+        LoadLuaScript(g_scriptPath);
 
         // Start pipe server + tick thread
         std::thread(PipeServer).detach();

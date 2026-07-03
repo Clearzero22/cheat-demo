@@ -16,7 +16,6 @@ function on_command(cmd)
         WriteInt(POS_Y_ADDR, 300)
 
     elseif cmd == "show_status" then
-        -- values are visible on window title, no extra action needed
     end
 end
 

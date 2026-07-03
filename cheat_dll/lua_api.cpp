@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstring>
 #include <cstdio>
+#include <cctype>
 
 extern "C" {
 #include <lua.h>
@@ -125,6 +126,93 @@ static int lua_WriteString(lua_State* L) {
     return 0;
 }
 
+// --- AobScan: search memory for byte pattern ---
+// Pattern format: "48 8B 05 ?? ?? ?? ??"  (hex byte pairs, space separated, ?? = wildcard)
+static int lua_AobScan(lua_State* L) {
+    const char* patternStr = luaL_checkstring(L, 1);
+    size_t patternLen = strlen(patternStr);
+
+    // Parse pattern into bytes[] and mask[]
+    uint8_t bytes[256];
+    uint8_t mask[256];
+    int len = 0;
+
+    const char* p = patternStr;
+    while (*p && len < 256) {
+        // skip spaces
+        while (*p == ' ') p++;
+        if (!*p) break;
+
+        if (p[0] == '?' && (p[1] == '?' || p[1] == ' ' || p[1] == '\0')) {
+            bytes[len] = 0;
+            mask[len] = 0; // wildcard
+            len++;
+            p += (p[1] == '?' ? 2 : 1);
+        } else if (isxdigit(p[0]) && isxdigit(p[1])) {
+            unsigned int v;
+            sscanf_s(p, "%2x", &v);
+            bytes[len] = (uint8_t)v;
+            mask[len] = 1; // must match
+            len++;
+            p += 2;
+        } else {
+            return luaL_error(L, "AobScan: invalid pattern at '%s'", p);
+        }
+    }
+
+    if (len == 0)
+        return luaL_error(L, "AobScan: empty pattern");
+
+    // Result table
+    lua_newtable(L);
+    int resultIdx = 1;
+
+    // Walk memory regions
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    uintptr_t addr = (uintptr_t)si.lpMinimumApplicationAddress;
+    uintptr_t maxAddr = (uintptr_t)si.lpMaximumApplicationAddress;
+
+    while (addr < maxAddr) {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (VirtualQuery((LPCVOID)addr, &mbi, sizeof(mbi)) == 0)
+            break;
+
+        // Check if region is committed and readable
+        bool readable = (mbi.State == MEM_COMMIT) &&
+            (mbi.Protect & (PAGE_READONLY | PAGE_READWRITE |
+             PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE)) != 0;
+
+            if (readable && mbi.RegionSize >= (SIZE_T)len) {
+                uintptr_t scanStart = (uintptr_t)mbi.BaseAddress;
+                uintptr_t scanEnd = scanStart + mbi.RegionSize - len;
+                uint8_t* base = (uint8_t*)mbi.BaseAddress;
+
+                for (uintptr_t s = scanStart; s <= scanEnd; s++) {
+                    bool found = true;
+                    __try {
+                        for (int i = 0; i < len; i++) {
+                            if (mask[i] && base[s - scanStart + i] != bytes[i]) {
+                                found = false;
+                                break;
+                            }
+                        }
+                    } __except(EXCEPTION_EXECUTE_HANDLER) {
+                        found = false;
+                    }
+                    if (found) {
+                        lua_pushinteger(L, (lua_Integer)s);
+                        lua_rawseti(L, -2, resultIdx++);
+                    }
+                }
+            }
+
+        addr += mbi.RegionSize;
+    }
+
+    return 1; // return the table
+}
+
 // --- debug: ping back a value ---
 static int lua_TestAddr(lua_State* L) {
     lua_getglobal(L, "HP_ADDR");
@@ -154,4 +242,5 @@ void RegisterLuaFunctions(lua_State* L) {
     lua_register(L, "Free",           lua_Free);
     lua_register(L, "ReadString",     lua_ReadString);
     lua_register(L, "WriteString",    lua_WriteString);
+    lua_register(L, "AobScan",        lua_AobScan);
 }
